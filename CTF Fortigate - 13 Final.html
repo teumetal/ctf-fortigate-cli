@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CTF Fortigate</title>
+<style>
+:root{--bg:#fff;--fg:#1c1f23;--mut:#5d6670;--card:#f3f5f7;--bd:#d6dbe0;--ac:#c8102e;--ok:#1a7f37;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171a;--fg:#e6e9ec;--mut:#9aa4ae;--card:#1d2226;--bd:#333b42;--ok:#3fb950}}
+:root[data-theme="dark"]{--bg:#14171a;--fg:#e6e9ec;--mut:#9aa4ae;--card:#1d2226;--bd:#333b42;--ok:#3fb950}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1320px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.45rem;margin:.2em 0}h2{font-size:1.15rem;margin:1.2em 0 .4em}
+.mut{color:var(--mut)}
+.row{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+.row button{flex:1;min-width:120px;padding:9px;border:1px solid var(--bd);background:var(--card);color:var(--fg);border-radius:8px;font:inherit;cursor:pointer}
+.row button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin:10px 0}
+pre.c{background:#101418;color:#d7e3ee;padding:10px;border-radius:8px;overflow-x:auto;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:6px 0}
+code{font:13px ui-monospace,Menlo,Consolas,monospace;background:var(--card);padding:1px 5px;border-radius:4px}
+table{border-collapse:collapse;width:100%;font-size:.93rem}td,th{border:1px solid var(--bd);padding:5px 8px;text-align:left}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;align-items:start}.L{min-width:0}.R{position:sticky;top:12px}
+.term{background:#0b0f12;color:#cfe3d4;border:1px solid #2b3a44;box-shadow:0 6px 22px rgba(0,0,0,.28);border-radius:12px;padding:12px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:10px 0;cursor:text;display:flex;flex-direction:column;height:calc(100vh - 40px);max-height:760px;min-height:360px}
+.tb{color:#7d8b96;font-size:12px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #1d2a33;letter-spacing:.03em}.tb i{color:#ff5f56;font-style:normal}.tb b{color:#ffbd2e}.tb u{color:#27c93f;text-decoration:none}
+@media (max-width:960px){.cols{grid-template-columns:1fr}.R{position:static}.term{height:420px;min-height:0}}
+.out{white-space:pre-wrap;word-break:break-word;flex:1;overflow-y:auto}
+.ln{display:flex;gap:6px;margin-top:2px}.pr{color:#7ee787;white-space:nowrap}
+.ln input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;font:inherit}
+.g{display:none}.guided .g{display:block}.guided .u{display:none}
+details{margin:6px 0}summary{cursor:pointer;color:var(--ac);font-weight:600}
+.cp{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.cp input,.lock input{flex:1;min-width:150px;padding:8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
+.cp button,.lock button{padding:8px 14px;border:0;border-radius:6px;background:var(--ac);color:#fff;font:inherit;cursor:pointer}
+.msg{font-size:.9rem;min-height:1.2em}.ok{color:var(--ok)}.bad{color:var(--ac)}
+.flag{display:none;border:2px solid var(--ok);border-radius:10px;padding:12px;margin-top:14px;text-align:center}
+.flag code{font-size:1.05rem;word-break:break-all}
+.lock{border:1px dashed var(--bd);border-radius:10px;padding:14px;margin:12px 0}
+.hide{display:none}
+</style>
+</head>
+<body class="free">
+<main>
+<h1>🔥 CTF Fortigate</h1>
+<p class="mut">Baseado no FortiGate 7.6 Administrator Study Guide · cada etapa termina com uma flag que libera a próxima</p>
+<div class="row" id="tabs"></div>
+<div id="stages"></div>
+</main>
+<script>
+var $=function(i){return document.getElementById(i)};
+function ip2n(s){return s.split(".").reduce(function(a,b){return a*256+(+b)},0)}
+function n2ip(n){return [24,16,8,0].map(function(k){return (n>>>k)&255}).join(".")}
+function msk(m){return m?(0xFFFFFFFF<<(32-m))>>>0:0}
+function net(ip,m){return n2ip((ip2n(ip)&msk(m))>>>0)}
+function inSub(ip,f){return net(ip,f.m)==net(f.ip,f.m)}
+var TB={"router static":"rs","firewall policy":"pol","firewall vip":"vip","system interface":"ifc","vpn ipsec phase1-interface":"p1","vpn ipsec phase2-interface":"p2","system ha":"ha","system settings":"st","firewall address":"adr","firewall addrgrp":"grp","firewall service custom":"svc"},SH={"router static":"static","firewall policy":"policy","firewall vip":"vip","system interface":"interface","vpn ipsec phase1-interface":"phase1","vpn ipsec phase2-interface":"phase2","system ha":"ha","system settings":"settings","firewall address":"address","firewall addrgrp":"addrgrp","firewall service custom":"service"};var SG={"system ha":"ha","system settings":"st"};
+var QS=["hostname","alias","description","comments","comment","member","accprofile","vdom","phase1name","interface","device","name","srcintf","dstintf","srcaddr","dstaddr","service","schedule","extintf"];
+
+function newS(i){
+ var s={rs:{},pol:{},vip:{},ifc:{},p1:{},p2:{},ha:{},st:{},adr:{},grp:{},svc:{},ord:[],dbg:false,mode:null,solved:false,ifs:{port1:{ip:"10.10.10.10",m:30},port2:{ip:"10.10.20.20",m:29}}};
+ if(i==1){s.rs[1]={gateway:"10.10.10.9",device:"port1"};s.pol[1]={name:"LAN-to-WAN",srcintf:"port2",dstintf:"port1",srcaddr:"all",dstaddr:"all",action:"accept",schedule:"always",service:"ALL",nat:"enable"}}
+ if(i==3){s.rs[1]={gateway:"10.10.10.9",device:"port1"};s.pol[1]={name:"LAN-to-WAN",srcintf:"port2",dstintf:"port1",srcaddr:"all",dstaddr:"all",action:"accept",schedule:"always",service:"ALL",nat:"enable"}}
+ if(i==2){s.ifs.port3={ip:"10.10.30.10",m:30};s.rs[1]={gateway:"10.10.10.9",device:"port1"};s.pol[1]={name:"LAN-to-WAN1",srcintf:"port2",dstintf:"port1",srcaddr:"all",dstaddr:"all",action:"accept",schedule:"always",service:"ALL",nat:"enable"}}
+ if(i==5){s.rs[1]={gateway:"10.10.10.9",device:"port1"};s.adr.SERVIDOR={subnet:"10.10.20.19 255.255.255.255"};s.pol[1]={name:"LAN-to-WAN",srcintf:"port2",dstintf:"port1",srcaddr:"all",dstaddr:"all",action:"accept",schedule:"always",service:"ALL",nat:"enable"};s.pol[2]={name:"BLOQ-SERVIDOR",srcintf:"port2",dstintf:"port1",srcaddr:"SERVIDOR",dstaddr:"all",action:"deny",schedule:"always",service:"ALL"}}
+ if(i==6){s.ifs.port3={ip:"10.10.30.10",m:30};s.rs[1]={gateway:"10.10.10.9",device:"port1"};s.pol[1]={name:"LAN-to-WAN1",srcintf:"port2",dstintf:"port1",srcaddr:"all",dstaddr:"all",action:"accept",schedule:"always",service:"ALL",nat:"enable"};s.pol[2]={name:"LAN-to-WAN2",srcintf:"port2",dstintf:"port3",srcaddr:"all",dstaddr:"all",action:"accept",schedule:"always",service:"ALL",nat:"enable"}}
+ if(i==7){s.rs[1]={gateway:"10.10.10.9",device:"port1"}}
+ Object.keys(GEN).forEach(function(p){s[GEN[p].tb]={}});s.gl.gl={hostname:"FGT-FILIAL"};s.adm.admin={accprofile:"super_admin",vdom:"root"};
+ s.ord=Object.keys(s.pol);["pol","adr","grp","vip"].forEach(function(tb){Object.keys(s[tb]).forEach(function(id){if(!s[tb][id].uuid)s[tb][id].uuid=uid()})});return s}
+function ownIp(s,ip){return Object.keys(s.ifs).some(function(k){return s.ifs[k].ip==ip})}
+function down(s,d){return s.ifc[d]&&s.ifc[d].status=="down"}
+function actD(s){
+ var r=[];Object.keys(s.rs).forEach(function(k){var o=s.rs[k],d=s.ifs[o.device];
+  if((o.dst||"0.0.0.0 0.0.0.0")=="0.0.0.0 0.0.0.0"&&d&&!down(s,o.device)&&o.gateway&&inSub(o.gateway,d)&&!ownIp(s,o.gateway))r.push(Object.assign({id:k},o))});
+ return r}
+function defRoute(s){
+ var r=actD(s).sort(function(a,b){return (a.distance||10)-(b.distance||10)||(a.priority||1)-(b.priority||1)||a.id-b.id});
+ return r[0]||null}
+function findPol(s,si,di,da,svc){
+ var ks=Object.keys(s.pol).sort(function(a,b){return a-b});
+ for(var k=0;k<ks.length;k++){var o=s.pol[ks[k]];
+  if(o.status=="disable")continue;
+  if(o.srcintf==si&&o.dstintf==di&&o.action=="accept"&&o.srcaddr=="all"&&o.dstaddr==da&&o.service&&(o.service.toUpperCase()=="ALL"||o.service.split(" ").indexOf(svc)>-1))return {id:ks[k],nat:o.nat}}
+ return null}
+function dot(m){return n2ip(msk(m))}
+function showCfg(s,p){
+ var t=s[TB[p]],o=["config "+p];
+ (TB[p]=="pol"&&s.ord.length?s.ord:Object.keys(t)).forEach(function(id){o.push("    edit "+(TB[p]=="rs"||TB[p]=="pol"?id:'"'+id+'"'));
+  Object.keys(t[id]).forEach(function(k){var v=t[id][k];if(QS.indexOf(k)>-1)v='"'+v+'"';if(k=="psksecret"||k=="password")v="ENC ********";o.push("        set "+k+" "+v)});o.push("    next")});
+ o.push("end");return o}
+
+var STG=[{
+ t:"Etapa 1 · Sem saída",flag:"FGT{N1_rota_antes_da_politica}",
+ scn:"<p>Um FortiGate novo foi instalado numa filial. Os IPs das interfaces já estão configurados, mas <b>nenhum host da LAN acessa a internet</b>. Descubra o que falta e corrija.</p><table><tr><th>Interface</th><th>Papel</th><th>IP</th></tr><tr><td>port1</td><td>WAN</td><td>10.10.10.10/30 · roteador do provedor: 10.10.10.9</td></tr><tr><td>port2</td><td>LAN</td><td>10.10.20.20/29 · PC de teste: 10.10.20.18</td></tr></table><p class='mut'>Teste final: <code>pc curl http://203.0.113.50/ctf</code></p>",
+ g:"",
+ u:"<div class='card'><b>Missão:</b> restaure a saída da LAN para a internet usando só a CLI. Você decide diagnóstico, comandos e ordem.</div><details><summary>Dica 1</summary>O FortiGate sabe para onde mandar pacotes de destinos fora das redes conectadas? Veja a tabela de rotas.</details><details><summary>Dica 2</summary>Use <code>diagnose debug flow</code> junto do teste do PC e leia a decisão tomada.</details>",
+ cps:[{q:"Checkpoint 1 · Qual o endereço de rede da LAN (10.10.20.20/29)?",ok:["10.10.20.16"]},{q:"Checkpoint 2 · Que número de policy aparece na mensagem “Denied by forward policy check” quando não há política?",ok:["0"]},{q:"Checkpoint 3 · Qual o TOKEN retornado pelo teste final?",ok:["8e52"]}],
+ test:function(s,l){
+  if(l!="pc curl http://203.0.113.50/ctf")return null;
+  var tr=[],T=function(m){if(s.dbg)tr.push('id=20085 trace_id=1 msg="'+m+'"')},fail="curl: (28) Connection timed out after 5001 milliseconds";
+  T("received a packet(proto=6, 10.10.20.18:51514->203.0.113.50:80) from port2.");
+  var r=defRoute(s);if(!r){T("no matching route to 203.0.113.50, drop");return tr.concat(fail)}
+  T("find a route: gw-"+r.gateway+" via "+r.device);
+  var p=findPol(s,"port2",r.device,"all","HTTP");
+  if(!p){T("Denied by forward policy check (policy 0)");return tr.concat(fail)}
+  if(p.nat!="enable"){T("Allowed by Policy-"+p.id+": no SNAT, private source leaves the WAN");return tr.concat(fail)}
+  T("Allowed by Policy-"+p.id+": SNAT 10.10.20.18->10.10.10.10:60418");s.solved=true;
+  return tr.concat("HTTP/1.1 200 OK","TOKEN: 8E52")}
+},{
+ t:"Etapa 2 · Publicando o servidor",flag:"FGT{N2_vip_e_politica_fechou}",
+ scn:"<p>A LAN já sai para a internet (rota e política da Etapa 1 estão prontas). Agora o servidor web <b>10.10.20.19</b>, porta 80, precisa ser publicado para a internet no <b>IP da WAN 10.10.10.10, porta externa 8080</b>.</p><p class='mut'>Teste final, vindo da internet: <code>net curl http://10.10.10.10:8080</code></p>",
+ g:"",
+ u:"<div class='card'><b>Missão:</b> publique o servidor web interno para a internet no IP da WAN, porta 8080, sem abrir mais nada do que o necessário.</div><details><summary>Dica 1</summary>Traduzir o endereço/porta de destino é DNAT. Procure <code>config firewall vip</code>.</details><details><summary>Dica 2</summary>Na política, o destino precisa referenciar o objeto que você criou.</details>",
+ cps:[{q:"Checkpoint 1 · Qual o endereço de broadcast da WAN (10.10.10.10/30)?",ok:["10.10.10.11"]},{q:"Checkpoint 2 · Qual a porta interna (mappedport) do servidor web?",ok:["80"]},{q:"Checkpoint 3 · Qual o TOKEN retornado pelo teste final?",ok:["f13a"]}],
+ test:function(s,l){
+  if(l!="net curl http://10.10.10.10:8080")return null;
+  var tr=[],T=function(m){if(s.dbg)tr.push('id=20086 trace_id=2 msg="'+m+'"')},fail="curl: (28) Connection timed out after 5001 milliseconds",v=null;
+  T("received a packet(proto=6, 203.0.113.50:44211->10.10.10.10:8080) from port1.");
+  Object.keys(s.vip).forEach(function(k){var o=s.vip[k];if(o.extip=="10.10.10.10"&&o.extintf=="port1"&&o.portforward=="enable"&&o.extport=="8080")v={n:k,o:o}});
+  if(!v){T("no VIP for 10.10.10.10:8080, packet handled by local-in");return tr.concat("curl: (7) Failed to connect: Connection refused")}
+  T("DNAT 10.10.10.10:8080->"+v.o.mappedip+":"+v.o.mappedport);
+  var p=findPol(s,"port1","port2",v.n,"HTTP");
+  if(!p){T("Denied by forward policy check (policy 0)");return tr.concat(fail)}
+  T("Allowed by Policy-"+p.id+":");
+  if(v.o.mappedip!="10.10.20.19"||v.o.mappedport!="80"){T("no reply from "+v.o.mappedip+":"+v.o.mappedport);return tr.concat(fail)}
+  s.solved=true;return tr.concat("HTTP/1.1 200 OK","TOKEN: F13A")}
+},{
+ t:"Etapa 3 · Dois links, um backup",flag:"FGT{N3_distance_e_prioridade}",
+ scn:"<p>A filial ganhou um segundo link. Rota e política do link principal (port1) já existem. O link secundário (<b>port3, 10.10.30.10/30</b>, roteador do provedor B: <b>10.10.30.9</b>) está conectado, mas sem roteamento nem política. Objetivo: o tráfego usa o port1 normalmente e, se ele cair, assume o port3 sozinho.</p><p class='mut'>Teste final: derrube o port1 e rode <code>pc curl http://203.0.113.50/ctf</code></p>",
+ g:"",
+ u:"<div class='card'><b>Missão:</b> faça o port3 assumir a saída da LAN quando o port1 cair, sem mexer na rota principal. Prove o failover derrubando o port1.</div><details><summary>Dica 1</summary>O que decide, entre duas rotas padrão, qual entra na tabela de roteamento?</details><details><summary>Dica 2</summary>Rota sem política de firewall correspondente continua sem tráfego.</details>",
+ cps:[{q:"Checkpoint 1 · Qual o gateway do link secundário (port3 10.10.30.10/30)?",ok:["10.10.30.9"]},{q:"Checkpoint 2 · Com os dois links ativos e a rota de backup criada, quantas rotas S* (padrão) aparecem na tabela?",ok:["1"]},{q:"Checkpoint 3 · Qual o TOKEN retornado pelo teste final, com o port1 derrubado?",ok:["94c7"]}],
+ test:function(s,l){
+  if(l!="pc curl http://203.0.113.50/ctf")return null;
+  var tr=[],T=function(m){if(s.dbg)tr.push('id=20087 trace_id=3 msg="'+m+'"')},fail="curl: (28) Connection timed out after 5001 milliseconds";
+  T("received a packet(proto=6, 10.10.20.18:51520->203.0.113.50:80) from port2.");
+  var r=defRoute(s);if(!r){T("no matching route to 203.0.113.50, drop");return tr.concat(fail)}
+  T("find a route: gw-"+r.gateway+" via "+r.device);
+  var p=findPol(s,"port2",r.device,"all","HTTP");
+  if(!p){T("Denied by forward policy check (policy 0)");return tr.concat(fail)}
+  if(p.nat!="enable"){T("Allowed by Policy-"+p.id+": no SNAT");return tr.concat(fail)}
+  T("Allowed by Policy-"+p.id+": SNAT");
+  if(r.device!="port3")return tr.concat("HTTP/1.1 200 OK","(saiu pelo link principal; derrube o port1 para provar o failover)");
+  s.solved=true;return tr.concat("HTTP/1.1 200 OK","TOKEN: 94C7")}
+},{
+ t:"Etapa 4 · Túnel IPsec site-to-site",flag:"FGT{N4_tunel_ipsec_de_pe}",
+ scn:"<p>A filial precisa alcançar a rede da matriz por um túnel IPsec. Rota e política de saída para a internet já existem. Parâmetros combinados com a matriz: peer <b>198.51.100.2</b>, <b>IKEv2</b>, proposal <code>aes256-sha256</code>, PSK <code>ctf-psk-2026</code>, rede remota <b>192.168.50.0/29</b> (servidor de teste 192.168.50.2). A fase 1 sai pelo port1; a rede local é a LAN da filial.</p><p class='mut'>Teste final: <code>pc curl http://192.168.50.2/ctf</code></p>",
+ g:"",
+ u:"<div class='card'><b>Missão:</b> faça a LAN alcançar 192.168.50.0/29 pelo túnel IPsec com a matriz, usando os parâmetros do cenário.</div><details><summary>Dica 1</summary>Fase 1 e fase 2 precisam bater com a matriz; confira com <code>diagnose vpn ike gateway list name &lt;túnel&gt;</code>.</details><details><summary>Dica 2</summary>Túnel de pé não basta: o tráfego precisa de rota para a rede remota e de política nos dois sentidos.</details>",
+ cps:[{q:"Checkpoint 1 · Qual sub-rede (rede/prefixo) da LAN vai no seletor local da fase 2?",ok:["10.10.20.16/29"]},{q:"Checkpoint 2 · Que valor de “status” aparece no ike gateway list quando a fase 1 está de pé?",ok:["established"]},{q:"Checkpoint 3 · Qual o TOKEN retornado pelo teste final?",ok:["d60b"]}],
+ test:function(s,l){
+  if(l!="pc curl http://192.168.50.2/ctf")return null;
+  var tr=[],T=function(m){if(s.dbg)tr.push('id=20088 trace_id=4 msg="'+m+'"')},fail="curl: (28) Connection timed out after 5001 milliseconds",x=ipsec(s),tun=null,r=defRoute(s);
+  Object.keys(s.rs).forEach(function(k){var o=s.rs[k];if(o.dst=="192.168.50.0 255.255.255.248"&&s.p1[o.device])tun=o.device});
+  T("received a packet(proto=6, 10.10.20.18:51530->192.168.50.2:80) from port2.");
+  if(!tun){T("find a route: "+(r?r.device:"none")+", private destination leaves by the Internet link and is dropped");return tr.concat(fail)}
+  T("find a route: via "+tun);
+  if(!(x.n==tun&&x.p1&&x.p2)){T("no IPsec SA for "+tun+": phase1/phase2 mismatch");return tr.concat(fail)}
+  var a=findPol(s,"port2",tun,"all","HTTP"),b=findPol(s,tun,"port2","all","HTTP");
+  if(!a||!b){T("Denied by forward policy check (policy 0)");return tr.concat(fail)}
+  if(a.nat=="enable"||b.nat=="enable"){T("Allowed by Policy-"+a.id+": SNAT changes the source and traffic leaves the phase2 selector");return tr.concat(fail)}
+  T("Allowed by Policy-"+a.id+": encrypted by "+tun);s.solved=true;return tr.concat("HTTP/1.1 200 OK","TOKEN: D60B")}
+},{
+ t:"Etapa 5 · Cluster HA e quem é o primário",flag:"FGT{N5_override_e_prioridade}",
+ scn:"<p>Dois FortiGates formarão um cluster ativo-passivo: <b>FGT-A</b> (este) e <b>FGT-B</b>. O FGT-B já está configurado com mode <code>a-p</code>, group-name <code>FILIAL-HA</code>, password <code>ctf-ha-2026</code>, heartbeat no <code>port4</code>, <b>priority 150</b> e override desabilitado. Objetivo: o FGT-A deve ser <b>sempre o primário</b>, inclusive depois de reiniciar ou de se recuperar de uma falha, e deve monitorar o <b>port1</b> e o <b>port2</b> para failover por falha de link.</p><p class='mut'>Verificação: <code>get system ha status</code></p>",
+ g:"",
+ u:"<div class='card'><b>Missão:</b> junte o FGT-A ao cluster e garanta que ele seja sempre o primário, monitorando port1 e port2.</div><details><summary>Dica 1</summary>Para entrar no cluster, os parâmetros de identificação precisam ser iguais aos do FGT-B.</details><details><summary>Dica 2</summary>Ter prioridade maior não basta se o override estiver desabilitado: veja os critérios da eleição do primário.</details>",
+ cps:[{q:"Checkpoint 1 · Com override habilitado, qual critério é avaliado antes do HA uptime?",ok:["priority","prioridade","ha priority","a prioridade"]},{q:"Checkpoint 2 · Qual o valor de “set mode” usado no cluster?",ok:["a-p"]},{q:"Checkpoint 3 · Qual o Lab-token exibido no status do HA quando o FGT-A é o primário e monitora as portas?",ok:["27f9"]}],
+ test:function(s,l){
+  if(l!="get system ha status")return null;
+  var h=s.ha.ha||{},ok=h.mode=="a-p"&&h["group-name"]=="FILIAL-HA"&&h.password=="ctf-ha-2026"&&h.hbdev,mon=(h.monitor||"").split(" "),pA=h.override=="enable"&&+(h.priority||128)>150;
+  if(!ok)return ["HA Health Status: WARNING","  Configuracao incompativel com o peer (mode/group-name/password/hbdev)"];
+  var o=["HA Health Status: OK","Model: FortiGate-VM64","Mode: HA A-P","Group: FILIAL-HA","Monitored ports: "+(mon[0]?h.monitor:"none"),"Primary: "+(pA?"FGT-A, Secondary: FGT-B":"FGT-B, Secondary: FGT-A"),"Primary selected using: "+(pA?"override enabled, highest HA priority":"HA uptime (override disabled)")];
+  if(pA&&mon.indexOf("port1")>-1&&mon.indexOf("port2")>-1){s.solved=true;o.push("Lab-token: 27F9")}
+  return o}
+},{
+ t:"Bônus 1 · A ordem das políticas",tab:"Bônus 1",free:1,flag:"FGT{N6_ordem_das_politicas}",
+ scn:"<p>Etapa avulsa, independente das anteriores. O servidor <b>10.10.20.19</b> não deve acessar a internet, mas o resto da LAN (PC de teste 10.10.20.18) deve continuar saindo. Já existe uma política que bloqueia o servidor, e mesmo assim ele continua saindo. Corrija sem apagar nenhuma política.</p><p class='mut'>Testes: <code>pc curl http://203.0.113.50/ctf</code> e <code>srv curl http://203.0.113.50/ctf</code></p>",
+ g:"",u:"<div class='card'><b>Missão:</b> o servidor 10.10.20.19 deve ficar sem internet e o resto da LAN deve continuar saindo. Não apague políticas.</div><details><summary>Dica 1</summary>Qual política atende cada host? Use o debug flow para descobrir.</details><details><summary>Dica 2</summary>O FortiGate aplica a primeira política que casa, de cima para baixo.</details>",
+ cps:[{q:"Checkpoint 1 · Qual regra descarta o tráfego que não casa com nenhuma política?",ok:["implicit deny","deny implicito","deny implícito","negacao implicita","negação implícita"]},{q:"Checkpoint 2 · Qual comando (dentro de config firewall policy) coloca a política 2 antes da 1?",ok:["move 2 before 1"]},{q:"Checkpoint 3 · Qual o TOKEN retornado pelo teste final?",ok:["c35e"]}],
+ test:function(s,l){return dual(s,l,"C35E")}
+},{
+ t:"Bônus 2 · ECMP por peso",tab:"Bônus 2",free:1,flag:"FGT{N7_ecmp_por_peso}",
+ scn:"<p>Etapa avulsa, independente das anteriores. O contrato dos links diz que o <b>port1</b> (provedor A, gateway 10.10.10.9) tem o triplo da capacidade do <b>port3</b> (provedor B, gateway 10.10.30.9, interface 10.10.30.10/30). As políticas da LAN para os dois links já existem. Objetivo: distribuir as sessões da LAN na proporção <b>3:1</b> entre port1 e port3.</p><p class='mut'>Teste: <code>pc loop 8 curl http://203.0.113.50/ctf</code> (gera 8 sessões)</p>",
+ g:"",u:"<div class='card'><b>Missão:</b> distribua as sessões da LAN entre port1 e port3 na proporção 3:1, usando os dois links ao mesmo tempo.</div><details><summary>Dica 1</summary>Duas rotas padrão com a mesma distance e a mesma priority entram juntas na tabela. Como o FortiGate divide as sessões entre elas?</details><details><summary>Dica 2</summary>Há um algoritmo de ECMP baseado em peso e o peso pode ser configurado por rota.</details>",
+ cps:[{q:"Checkpoint 1 · Quantas rotas S* (padrão) aparecem na tabela quando as duas têm a mesma distance e a mesma priority?",ok:["2"]},{q:"Checkpoint 2 · Qual valor de v4-ecmp-mode distribui as sessões de acordo com o peso das rotas?",ok:["weight-based"]},{q:"Checkpoint 3 · Qual o TOKEN retornado pelo teste final?",ok:["08b7"]}],
+ test:function(s,l){
+  if(l!="pc loop 8 curl http://203.0.113.50/ctf")return null;
+  var rs=actD(s);if(!rs.length)return ["curl: (28) Connection timed out after 5001 milliseconds"];
+  var md=Math.min.apply(null,rs.map(function(x){return x.distance||10}));rs=rs.filter(function(x){return (x.distance||10)==md});
+  var mp=Math.min.apply(null,rs.map(function(x){return x.priority||1}));rs=rs.filter(function(x){return (x.priority||1)==mp});
+  var mode=(s.st.st||{})["v4-ecmp-mode"]||"source-ip-based",n={};
+  if(rs.length==1||mode!="weight-based"){n[rs[0].device]=8}
+  else{var W=rs.map(function(x){return +x.weight||1}),sw=W.reduce(function(a,b){return a+b},0),used=0;rs.forEach(function(x,k){var c=k==rs.length-1?8-used:Math.round(8*W[k]/sw);n[x.device]=c;used+=c})}
+  var out=["8 sessões geradas pelo PC 10.10.20.18:"];
+  Object.keys(n).forEach(function(d){out.push("  via "+d+": "+n[d]+" sessões")});
+  if(n.port1==6&&n.port3==2){s.solved=true;out.push("TOKEN: 08B7")}else out.push("(distribuição diferente de 3:1)");
+  return out}
+},{
+ t:"Bônus 3 · Objetos de firewall",tab:"Bônus 3",free:1,flag:"FGT{N8_objetos_de_firewall}",
+ scn:"<p>Etapa avulsa, independente das anteriores. Só os administradores <b>10.10.20.17</b> e <b>10.10.20.18</b> podem acessar uma aplicação na internet, <b>TCP 8443</b> (203.0.113.50). O servidor 10.10.20.19 e qualquer outro host não. A rota padrão já existe, mas ainda não há política nenhuma. Crie os objetos e a política.</p><p class='mut'>Testes: <code>pc curl http://203.0.113.50:8443/ctf</code> (host 10.10.20.18) e <code>srv curl http://203.0.113.50:8443/ctf</code> (host 10.10.20.19)</p>",
+ g:"",u:"<div class='card'><b>Missão:</b> libere só os administradores para a aplicação TCP 8443, usando objetos de firewall (endereços, grupo e serviço personalizado) em vez de valores soltos na política.</div><details><summary>Dica 1</summary>Crie um endereço para cada administrador e junte-os num grupo de endereços.</details><details><summary>Dica 2</summary>A porta 8443 não é um serviço predefinido: crie um serviço personalizado com o intervalo de portas TCP.</details>",
+ cps:[{q:"Checkpoint 1 · Qual o caminho de config usado para criar o grupo de endereços?",ok:["config firewall addrgrp"]},{q:"Checkpoint 2 · Qual parâmetro do serviço personalizado define a porta TCP?",ok:["tcp-portrange"]},{q:"Checkpoint 3 · Qual o TOKEN retornado pelo teste final?",ok:["e6a4"]}],
+ test:function(s,l){return dual(s,l,"E6A4")}
+}];
+
+function ipsec(s){var n=Object.keys(s.p1)[0],p1=false,p2=false;
+ Object.keys(s.p1).forEach(function(k){var o=s.p1[k];if(o.interface=="port1"&&o["remote-gw"]=="198.51.100.2"&&o["ike-version"]=="2"&&o.proposal&&o.proposal.split(" ").indexOf("aes256-sha256")>-1&&o.psksecret=="ctf-psk-2026"){n=k;p1=true}});
+ Object.keys(s.p2).forEach(function(k){var o=s.p2[k];if(o.phase1name==n&&o["src-subnet"]=="10.10.20.16 255.255.255.248"&&o["dst-subnet"]=="192.168.50.0 255.255.255.248")p2=true});
+ return {n:n,p1:p1,p2:p2}}
+function cm(s,m){if(["pol","adr","grp","vip"].indexOf(m.tb)>-1&&!m.cur.o.uuid)m.cur.o.uuid=uid();s[m.tb][m.cur.id]=m.cur.o;if(m.tb=="ifc"&&s.ifs[m.cur.id]&&m.cur.o.ip){var q=m.cur.o.ip.split(" ");if(q[1])s.ifs[m.cur.id]={ip:q[0],m:pre(q[1])}}if(m.tb=="pol"&&s.ord.indexOf(m.cur.id)<0)s.ord.push(m.cur.id)}
+function pre(m){return m.split(".").reduce(function(a,b){return a+(+b).toString(2).replace(/0/g,"").length},0)}
+function a1(s,n,ip){var o=s.adr[n];if(n=="all")return true;if(o&&o.subnet){var q=o.subnet.split(" "),k=pre(q[1]);return net(ip,k)==net(q[0],k)}var g=s.grp[n];return !!(g&&g.member&&g.member.split(" ").some(function(x){return a1(s,x,ip)}))}
+function addrM(s,n,ip){return n.split(" ").some(function(x){return a1(s,x,ip)})}
+function svcM(s,n,port){return n.split(" ").some(function(x){x=x.toUpperCase();if(x=="ALL")return true;if(x=="HTTP")return port==80;if(x=="HTTPS")return port==443;var k=Object.keys(s.svc).filter(function(z){return z.toUpperCase()==x})[0],o=k&&s.svc[k];if(o&&o["tcp-portrange"]){var r=o["tcp-portrange"].split("-");return port>=+r[0]&&port<=+(r[1]||r[0])}return false})}
+function fwm(s,si,di,src,dst,port){for(var k=0;k<s.ord.length;k++){var o=s.pol[s.ord[k]];if(!o||o.status=="disable")continue;if(o.srcintf==si&&o.dstintf==di&&addrM(s,o.srcaddr||"",src)&&addrM(s,o.dstaddr||"",dst)&&o.service&&svcM(s,o.service,port))return {id:s.ord[k],act:o.action,nat:o.nat}}return null}
+function dual(s,l,tok){var m=l.match(/^(pc|srv) curl http:\/\/203\.0\.113\.50(?::(\d+))?\/ctf$/);if(!m)return null;
+ var port=+(m[2]||80),host=m[1]=="pc"?"10.10.20.18":"10.10.20.19",tr=[],fail="curl: (28) Connection timed out after 5001 milliseconds";
+ function t1(h,log){var r=defRoute(s);if(!r){log("no matching route, drop");return 0}var p=fwm(s,"port2",r.device,h,"203.0.113.50",port);
+  if(!p){log("Denied by forward policy check (policy 0)");return 0}
+  if(p.act!="accept"){log("Denied by Policy-"+p.id);return 0}
+  if(p.nat!="enable"){log("Allowed by Policy-"+p.id+": no SNAT, private source leaves the WAN");return 0}
+  log("Allowed by Policy-"+p.id+": SNAT");return 1}
+ var lg=function(x){if(s.dbg)tr.push('id=20090 trace_id=5 msg="'+x+'"')};
+ lg("received a packet(proto=6, "+host+":51540->203.0.113.50:"+port+") from port2.");
+ if(!t1(host,lg))return tr.concat(fail);
+ if(m[1]=="srv")return tr.concat("HTTP/1.1 200 OK","(o servidor 10.10.20.19 conseguiu sair)");
+ if(t1("10.10.20.19",function(){}))return tr.concat("HTTP/1.1 200 OK","(o servidor 10.10.20.19 também consegue sair: teste com srv curl)");
+ s.solved=true;return tr.concat("HTTP/1.1 200 OK","TOKEN: "+tok)}
+var ENUM={action:["accept","deny"],nat:["enable","disable"],override:["enable","disable"],portforward:["enable","disable"],"ike-version":["1","2"],"v4-ecmp-mode":["source-ip-based","weight-based","usage-based","source-dest-ip-based"],mode:["a-p","a-a","standalone"],logtraffic:["all","utm","disable"]};
+var KEYS={rs:["dst","gateway","device","distance","priority","weight","status","comment"],pol:["name","srcintf","dstintf","srcaddr","dstaddr","action","schedule","service","nat","logtraffic","status"],vip:["extip","extintf","portforward","protocol","extport","mappedip","mappedport"],adr:["subnet"],grp:["member"],svc:["tcp-portrange"],ifc:["ip","allowaccess","status","role"],p1:["interface","ike-version","remote-gw","proposal","psksecret"],p2:["phase1name","src-subnet","dst-subnet"],ha:["mode","group-name","password","hbdev","priority","override","monitor"],st:["v4-ecmp-mode"]};
+var DEF={rs:{status:"enable",dst:"0.0.0.0 0.0.0.0",distance:"10",weight:"0",priority:"1",blackhole:"disable"},pol:{status:"enable",action:"deny",logtraffic:"utm",nat:"disable"},vip:{portforward:"disable",protocol:"tcp"},adr:{type:"ipmask"},grp:{},svc:{protocol:"TCP/UDP/SCTP"},p1:{type:"static","ike-version":"1"},p2:{},ha:{mode:"standalone",priority:"128",override:"disable"},st:{"v4-ecmp-mode":"source-ip-based"}};
+var ORD2={rs:["status","dst","gateway","distance","weight","priority","device","blackhole"],pol:["status","name","srcintf","dstintf","action","srcaddr","dstaddr","schedule","service","logtraffic","nat"],vip:["extintf","extip","portforward","protocol","extport","mappedip","mappedport"],adr:["type","subnet"],grp:["member"],svc:["protocol","tcp-portrange"],p1:["type","interface","ike-version","proposal","remote-gw","psksecret"],p2:["phase1name","src-subnet","dst-subnet"],ha:["mode","group-name","password","hbdev","priority","override","monitor"],st:["v4-ecmp-mode"]};
+function fq(k,v){if(MASK.indexOf(k)>-1)return "ENC ********";if(QS.indexOf(k)>-1)return String(v).split(" ").map(function(x){return '"'+x+'"'}).join(" ");return v}
+function fSets(tb,e,ind,full){var o=[],ks=ORD2[tb].concat(Object.keys(e).filter(function(k){return ORD2[tb].indexOf(k)<0}));ks.forEach(function(k){var v=e[k]!=null?e[k]:(full?DEF[tb][k]:null);if(v!=null)o.push(ind+"set "+k+" "+fq(k,v))});return o}
+function fullCfg(s,p){var tb=TB[p],o=["config "+p];
+ if(tb=="ifc"){Object.keys(s.ifs).forEach(function(n){var f=s.ifs[n],c=s.ifc[n]||{};o.push('    edit "'+n+'"','        set vdom "root"','        set ip '+f.ip+' '+dot(f.m),'        set allowaccess '+(c.allowaccess||"ping https ssh"),'        set type physical','        set role '+(c.role||"undefined"),'        set status '+(c.status||"up"),"    next")})}
+ else if(SG[p]){o=o.concat(fSets(tb,s[tb][tb]||{},"    ",true))}
+ else{var t=s[tb];(tb=="pol"&&s.ord.length?s.ord:Object.keys(t)).forEach(function(id){o.push("    edit "+(tb=="rs"||tb=="pol"?id:'"'+id+'"'));o=o.concat(fSets(tb,t[id],"        ",true));o.push("    next")})}
+ o.push("end");return o}
+function ifShow(s,ns){var o=["config system interface"];ns.forEach(function(n){var f=s.ifs[n],c=s.ifc[n]||{};o.push('    edit "'+n+'"','        set ip '+f.ip+' '+dot(f.m),'        set allowaccess '+(c.allowaccess||"ping https ssh"));if(c.role)o.push("        set role "+c.role);if(c.status)o.push("        set status "+c.status);o.push("    next")});o.push("end");return o}
+function tk(l){return (l.match(/"[^"]*"|\S+/g)||[]).map(function(x){return x.replace(/"/g,"")})}
+function nt(L,pr){var r=[];L.forEach(function(x){var w=x.split(" ");for(var k=0;k<pr.length;k++)if(w[k]!=pr[k])return;if(w[pr.length]&&r.indexOf(w[pr.length])<0)r.push(w[pr.length])});return r}
+function vals(s,tb,k){if(tb=="ifc"&&k=="status")return ["up","down"];var I=Object.keys(s.ifs).concat(Object.keys(s.p1));
+ var m={device:I,srcintf:I,dstintf:I,extintf:I,interface:I,action:["accept","deny"],nat:["enable","disable"],status:["enable","disable"],override:["enable","disable"],portforward:["enable","disable"],schedule:["always"],logtraffic:["all","utm","disable"],service:["ALL","HTTP","HTTPS","PING","DNS"].concat(Object.keys(s.svc)),srcaddr:["all"].concat(Object.keys(s.adr),Object.keys(s.grp)),dstaddr:["all"].concat(Object.keys(s.adr),Object.keys(s.grp),Object.keys(s.vip)),member:Object.keys(s.adr).concat(Object.keys(s.grp)),mode:["a-p","a-a","standalone"],"v4-ecmp-mode":ENUM["v4-ecmp-mode"],"ike-version":["1","2"],protocol:["tcp","udp"],allowaccess:["ping","https","ssh","http","telnet","snmp"],role:["lan","wan","dmz","undefined"],phase1name:Object.keys(s.p1),proposal:["aes256-sha256","aes128-sha256","aes256-sha1"],monitor:Object.keys(s.ifs)};
+ return m[k]||[]}
+function cand(s,pr){var m=s.mode,c=pr[0];
+ if(m){var one=m.tb=="ha"||m.tb=="st";
+  if(!pr.length)return (one?["set","end"]:["edit","set","next","end"].concat(m.tb=="pol"?["move"]:[])).concat("show");
+  if(c=="show")return pr.length==1?["full-configuration"]:[];
+  if(c=="edit")return pr.length==1&&!one?Object.keys(s[m.tb]):[];
+  if(c=="move")return pr.length==2?["before","after"]:(pr.length==1||pr.length==3)?s.ord:[];
+  if(c=="set")return pr.length==1?(KEYS[m.tb]||[]):vals(s,m.tb,pr[1]);
+  return []}
+ if(!pr.length)return ["config","show","get","execute","diagnose","pc","srv","net","clear","help"];
+ var T=Object.keys(TB),P1=Object.keys(s.p1),I=Object.keys(s.ifs),L={config:T,show:T.concat(I.map(function(n){return "system interface "+n}),["full-configuration"],T.map(function(n){return "full-configuration "+n})),get:["router info routing-table all","system ha status"],execute:["ping"],diagnose:["debug enable","debug disable","debug flow filter addr","debug flow trace start"].concat(P1.map(function(n){return "vpn ike gateway list name "+n}),P1.map(function(n){return "vpn tunnel list name "+n})),pc:["curl","loop 8 curl"],srv:["curl"],net:["curl"]};
+ return L[c]?nt(L[c],pr.slice(1)):[]}
+function sg(s,l){var t=tk(l),part="";if(t.length&&!/\s$/.test(l))part=t.pop();return {pr:t,part:part,list:cand(s,t).filter(function(x){return x.toLowerCase().indexOf(part.toLowerCase())==0})}}
+function tab(s,l){var r=sg(s,l);if(!r.list.length)return {v:l};var cp=r.list[0];r.list.forEach(function(x){while(x.toLowerCase().indexOf(cp.toLowerCase())!=0)cp=cp.slice(0,-1)});
+ var base=r.pr.join(" ")+(r.pr.length?" ":"");
+ if(r.list.length==1)return {v:base+r.list[0]+" "};
+ if(cp.length>r.part.length)return {v:base+cp};return {v:l,list:r.list}}
+var MASK=["psksecret","password","passwd","secret","authpasswd"];
+function isOne(tb){return Object.keys(SG).some(function(p){return SG[p]==tb})}
+function uid(){return "xxxxxxxx-xxxx-5xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,function(c){var r=Math.random()*16|0;return (c=="x"?r:(r&3|8)).toString(16)})}
+var GEN={"system global":{tb:"gl",one:1,keys:["hostname","alias","timezone","admintimeout","admin-sport","admin-port","admin-ssh-port","admin-telnet-port","admin-https-redirect","gui-theme","language","strong-crypto","snat-route-change"],def:{admintimeout:"5","admin-sport":"443"}},
+"system dns":{tb:"dns",one:1,keys:["primary","secondary","domain","protocol","source-ip","interface-select-method"],def:{primary:"96.45.45.45",secondary:"96.45.46.46"}},
+"system ntp":{tb:"ntp",one:1,keys:["ntpsync","type","syncinterval","source-ip","interface-select-method"],def:{ntpsync:"enable",type:"fortiguard",syncinterval:"60"}},
+"system snmp sysinfo":{tb:"snmp",one:1,keys:["status","description","contact-info","location"],def:{status:"disable"}},
+"system fortiguard":{tb:"fg",one:1,keys:["update-server-location","antispam-cache","webfilter-cache","port"]},
+"log setting":{tb:"logs",one:1,keys:["local-in-allow","local-in-deny-unicast","local-in-deny-broadcast","fwpolicy-implicit-log","fwpolicy6-implicit-log","log-invalid-packet"]},
+"system admin":{tb:"adm",keys:["accprofile","vdom","password","trusthost1","trusthost2","trusthost3","remote-auth","comments"]},
+"system zone":{tb:"zone",keys:["interface","intrazone","description"],def:{intrazone:"deny"}},
+"system dhcp server":{tb:"dhcp",keys:["status","default-gateway","netmask","interface","dns-server1","dns-server2","lease-time","domain"],def:{status:"enable"}},
+"system snmp community":{tb:"comm",keys:["name","status","events","query-v1-status","query-v2c-status"],def:{status:"enable"}},
+"system session-helper":{tb:"sh",keys:["name","protocol","port"]},
+"firewall service group":{tb:"sgrp",keys:["member","comment"]},
+"firewall schedule recurring":{tb:"sch",keys:["day","start","end","color"]},
+"firewall ippool":{tb:"ipp",keys:["type","startip","endip","comments","arp-reply"],def:{type:"overload"}},
+"user local":{tb:"ul",keys:["type","passwd","status","email-to"],def:{type:"password",status:"enable"}},
+"user group":{tb:"ug",keys:["group-type","member"],def:{"group-type":"firewall"}}};
+(function(){Object.keys(GEN).forEach(function(p){var g=GEN[p];TB[p]=g.tb;SH[p]=p.split(" ").pop();KEYS[g.tb]=g.keys;ORD2[g.tb]=g.keys;DEF[g.tb]=g.def||{};if(g.one)SG[p]=g.tb});
+ var X={rs:["blackhole","sdwan-zone","dynamic-gateway","bfd","vrf","src"],pol:["comments","uuid","inspection-mode","utm-status","av-profile","webfilter-profile","ips-sensor","application-list","ssl-ssh-profile","profile-protocol-options","dnsfilter-profile","internet-service","global-label","users","groups","ippool","poolname","fixedport","capture-packet","traffic-shaper","logtraffic-start","learning-mode"],
+ vip:["comment","type","arp-reply","nat-source-vip","uuid"],adr:["type","comment","start-ip","end-ip","fqdn","country","associated-interface","color","uuid"],grp:["comment","color","uuid"],svc:["udp-portrange","sctp-portrange","protocol-number","icmptype","icmpcode","category","comment","session-ttl","color"],
+ ifc:["alias","description","mtu-override","mtu","vlanid","vdom","type","mode","speed","mediatype","snmp-index","lldp-reception","lldp-transmission","monitor-bandwidth","src-check","device-identification","ping-serv-status","dhcp-relay-service"],
+ p1:["mode","peertype","net-device","add-route","localid","dpd","comments","xauthtype","type","dhgrp","nattraversal","keylife","auto-negotiate","authmethod","dpd-retrycount","dpd-retryinterval","encapsulation"],p2:["proposal","pfs","dhgrp","keylifeseconds","auto-negotiate","comments","src-addr-type","dst-addr-type","keepalive","encapsulation"],
+ ha:["group-id","sync-config","session-pickup","pingserver-monitor-interface","pingserver-failover-threshold","ha-uptime-diff-margin","link-failed-signal","schedule","gratuitous-arps","ha-mgmt-status"],st:["gui-dynamic-routing","gui-advanced-policy","central-nat","allow-subnet-overlap","asymroute","v6-ecmp-mode","ecmp-max-paths","ip-fragmentation","tcp-session-without-syn","implicit-allow-dns","opmode","multicast-forward","default-voip-alg-mode"]};
+ Object.keys(X).forEach(function(tb){KEYS[tb]=KEYS[tb].concat(X[tb].filter(function(k){return KEYS[tb].indexOf(k)<0}))});
+ ORD2.ifc=["ip","allowaccess","status","role"];DEF.ifc={};
+ ORD2.pol=["status","name","uuid","srcintf","dstintf","action","srcaddr","dstaddr","schedule","service","logtraffic","nat"];ORD2.adr=["uuid","type","subnet"];ORD2.grp=["uuid","member"];ORD2.vip=["uuid","extintf","extip","portforward","protocol","extport","mappedip","mappedport"]})();
+var DESC={"config":"Configure object.","get":"Get dynamic and system information.","show":"Show configuration.","diagnose":"Diagnose facility.","execute":"Execute static commands.",
+"config router":"Configure router.","config router static":"Configure IPv4 static routing tables.","config firewall":"Configure firewall.","config firewall policy":"Configure IPv4/IPv6 policies.","config firewall address":"Configure IPv4 addresses.","config firewall addrgrp":"Configure IPv4 address groups.","config firewall service":"Configure services.","config firewall service custom":"Configure custom services.","config firewall service group":"Configure service groups.","config firewall vip":"Configure virtual IP for IPv4.","config firewall schedule":"Schedule configuration.","config firewall schedule recurring":"Recurring schedule configuration.","config firewall ippool":"Configure IPv4 IP pools.",
+"config system":"Configure system.","config system interface":"Configure interfaces.","config system global":"Configure global attributes.","config system settings":"Configure VDOM settings.","config system ha":"Configure HA.","config system dns":"Configure DNS.","config system ntp":"Configure system NTP information.","config system admin":"Configure admin users.","config system zone":"Configure zones to group two or more interfaces.","config system dhcp":"Configure DHCP.","config system dhcp server":"Configure DHCP servers.","config system snmp":"SNMP.","config system snmp sysinfo":"SNMP system info configuration.","config system snmp community":"SNMP community configuration.","config system fortiguard":"Configure FortiGuard services.","config system session-helper":"Configure session helper.",
+"config vpn":"Configure VPN.","config vpn ipsec":"Configure IPsec.","config vpn ipsec phase1-interface":"Configure VPN remote gateway.","config vpn ipsec phase2-interface":"Configure VPN autokey tunnel.","config log":"Configure logging.","config log setting":"Configure general log settings.","config user":"Configure user.","config user local":"Configure local users.","config user group":"Configure user groups.",
+"show full-configuration":"Full configuration (including default values).","get system":"Get system information.","get system status":"Display system status.","get system performance":"Display performance information.","get system performance status":"Display performance status.","get system interface":"Display interface information.","get system interface physical":"Physical interface information.","get system arp":"Show ARP table.","get system ha":"Display HA information.","get system ha status":"Display HA status.","get router":"Get router information.","get router info":"Router information.","get router info routing-table":"Routing table.","get router info routing-table all":"All routing table entries.","get router info routing-table details":"Detailed routing table.","get router info routing-table static":"Static routes.","get router info routing-table connected":"Connected routes.",
+"execute ping":"Ping a host.","execute ping-options":"Set ping options.","execute traceroute":"Trace route to a host.","execute time":"Show the system time.","execute date":"Show the system date.","execute reboot":"Reboot the system.",
+"diagnose debug":"Debug facility.","diagnose debug flow":"Trace packet flow.","diagnose debug enable":"Enable debug output.","diagnose debug disable":"Disable debug output.","diagnose debug reset":"Reset debug settings.","diagnose vpn":"VPN information.","diagnose vpn ike":"IKE.","diagnose vpn tunnel":"IPsec tunnels.","diagnose sys":"System facility.","diagnose sys top":"Show process activity.","diagnose ip":"Network facility.","diagnose ip arp":"ARP table.","diagnose ip arp list":"List ARP entries.",
+"pc":"(lab) test from the LAN PC.","srv":"(lab) test from the LAN server.","net":"(lab) test from the Internet.","clear":"(lab) clear the screen.","help":"Show available commands.",
+"@ edit":"Add an entry.","@ delete":"Delete an entry.","@ purge":"Clear all entries.","@ rename":"Rename an entry.","@ clone":"Clone an entry.","@ move":"Move an entry.","@ get":"Get dynamic and system information.","@ show":"Show configuration.","@ end":"End and save configuration.","@ abort":"Abort and discard changes.","@ set":"Assign a value.","@ unset":"Set to default value.","@ append":"Append values to an existing list.","@ next":"Finish this entry and return.",
+"@rs dst":"Destination IP and mask for this route.","@rs gateway":"Gateway IP for this route.","@rs device":"Gateway out interface or tunnel.","@rs distance":"Administrative distance (1 - 255).","@rs priority":"Administrative priority (1 - 65535).","@rs weight":"Administrative weight (0 - 255).","@rs status":"Enable/disable this static route.","@rs comment":"Optional comments.","@rs blackhole":"Enable/disable black hole.",
+"@pol name":"Policy name.","@pol srcintf":"Incoming (ingress) interface.","@pol dstintf":"Outgoing (egress) interface.","@pol srcaddr":"Source address and address group names.","@pol dstaddr":"Destination address and address group names.","@pol action":"Policy action (allow/deny/ipsec).","@pol schedule":"Schedule name.","@pol service":"Service and service group names.","@pol nat":"Enable/disable source NAT.","@pol logtraffic":"Enable or disable logging.","@pol status":"Enable or disable this policy.","@pol comments":"Comment.",
+"@vip extip":"IP address or address range on the external interface that you want to map to an address or address range on the destination network.","@vip extintf":"Interface connected to the source network that receives the packets that will be forwarded to the destination network.","@vip portforward":"Enable/disable port forwarding.","@vip protocol":"Protocol to use when forwarding packets.","@vip extport":"Incoming port number range that you want to map to a port number range on the destination network.","@vip mappedip":"IP address or address range on the destination network to which the external IP address is mapped.","@vip mappedport":"Port number range on the destination network to which the external port number range is mapped.",
+"@adr subnet":"IP address and subnet mask of address.","@grp member":"Address objects added to the group.","@svc tcp-portrange":"Multiple TCP port ranges.","@ifc ip":"Interface IPv4 address and subnet mask, syntax: X.X.X.X X.X.X.X.","@ifc allowaccess":"Permitted types of management access to this interface.","@ifc status":"Bring the interface up or shut the interface down.","@ifc role":"Interface role.",
+"@p1 interface":"Local physical, aggregate, or VLAN outgoing interface.","@p1 ike-version":"IKE protocol version.","@p1 remote-gw":"IPv4 address of the remote gateway's external interface.","@p1 proposal":"Phase1 proposal.","@p1 psksecret":"Pre-shared secret for PSK authentication (ASCII string or hexadecimal encoded with a leading 0x).","@p2 phase1name":"IPsec tunnel name.","@p2 src-subnet":"Local proxy ID subnet.","@p2 dst-subnet":"Remote proxy ID subnet.",
+"@ha mode":"HA mode. Must be the same for all members.","@ha group-name":"Cluster group name. Must be the same for all members.","@ha password":"Cluster password. Must be the same for all members.","@ha hbdev":"Heartbeat interfaces. Must be the same for all members.","@ha priority":"Increase the priority to select the primary unit (0 - 255).","@ha override":"Enable and increase the priority of the unit that should always be primary (master).","@ha monitor":"Interfaces to check for port monitoring (or link failure).","@st v4-ecmp-mode":"IPv4 Equal-cost multi-path (ECMP) routing and load balancing mode.",
+"@gl hostname":"Hostname.","@gl alias":"Alias for your FortiGate unit.","@gl timezone":"Time zone.","@gl admintimeout":"Number of minutes before an idle administrator session times out (1 - 480).","@gl admin-sport":"Administrative access port for HTTPS. (1 - 65535).",
+"=enable":"Enable.","=disable":"Disable.","=accept":"Accept traffic matching the policy.","=deny":"Deny traffic matching the policy.","=up":"Bring the interface up.","=down":"Shut down the interface.","=all":"Log all sessions.","=always":"Always active schedule."};
+var LABHELP=["","Comandos do laboratório (não existem no FortiGate real):","  pc curl <url>          teste a partir do PC da LAN (10.10.20.18)","  srv curl <url>         teste a partir do servidor da LAN (10.10.20.19)","  net curl <url>         teste a partir da internet","  pc loop 8 curl <url>   gera 8 sessões a partir do PC","  clear                  limpa a tela","","TAB completa · ? mostra as opções · abreviações funcionam (ex.: conf sys int)"];
+function pd(w){return w+" ".repeat(Math.max(2,16-w.length))}
+function dsc(s,pr,w){var m=s.mode,D;
+ if(m){if(!pr.length)D=DESC["@ "+w];else if(pr[0]=="set"&&pr.length==1)D=DESC["@"+m.tb+" "+w];else if(pr[0]=="set"&&pr.length==2)D=DESC["="+w]}
+ else{var kk=pr.concat(w);D=DESC[kk.join(" ")]||(kk[0]=="show"?DESC["config "+kk.slice(1).join(" ")]:null)}
+ return D||""}
+function fmt(s,pr,list){return list.map(function(w){return pd(w)+dsc(s,pr,w)})}
+function hlp(s,pr){return fmt(s,pr,cand(s,pr))}
+function qm(s,l){var q=sg(s,l);if(!q.list.length)return (s.mode&&q.pr[0]=="set"&&q.pr.length>=2)?["<value>          Value for this parameter."]:["(sem opções)"];return fmt(s,q.pr,q.list)}
+function showCfg(s,p){var tb=TB[p],t=s[tb],o=["config "+p];
+ if(SG[p])o=o.concat(fSets(tb,t[tb]||{},"    ",false));
+ else (tb=="pol"&&s.ord.length?s.ord:Object.keys(t)).forEach(function(id){o.push("    edit "+(tb=="rs"||tb=="pol"?id:'"'+id+'"'));o=o.concat(fSets(tb,t[id],"        ",false));o.push("    next")});
+ o.push("end");return o}
+function kv(tb,e){var ks=ORD2[tb].concat(Object.keys(e).filter(function(k){return ORD2[tb].indexOf(k)<0}));return ks.map(function(k){var v=e[k]!=null?e[k]:DEF[tb][k];return v==null?null:(k+" ".repeat(Math.max(1,16-k.length))+": "+(MASK.indexOf(k)>-1?"ENC ********":v))}).filter(Boolean)}
+function getCfg(s,p){var tb=TB[p],o=[];
+ if(tb=="ifc"){Object.keys(s.ifs).forEach(function(n){o.push("== [ "+n+" ]","name: "+n+"   mode: static   ip: "+s.ifs[n].ip+" "+dot(s.ifs[n].m)+"   status: "+((s.ifc[n]||{}).status||"up"))});return o}
+ if(SG[p])return kv(tb,s[tb][tb]||{});
+ Object.keys(s[tb]).forEach(function(id){o.push("== [ "+id+" ]");o=o.concat(kv(tb,s[tb][id]))});return o}
+function nowD(){var d=new Date(),z=function(n){return (n<10?"0":"")+n};return {d:d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate()),t:z(d.getHours())+":"+z(d.getMinutes())+":"+z(d.getSeconds()),w:d.toString().slice(0,3)+" "+d.toString().slice(4,10)+" "+z(d.getHours())+":"+z(d.getMinutes())+":"+z(d.getSeconds())+" "+d.getFullYear()}}
+function macOf(ip){return "00:09:0f:"+ip.split(".").slice(1).map(function(x){return ("0"+(+x).toString(16)).slice(-2)}).join(":")}
+function arpRows(s){var r=[];actD(s).forEach(function(x){if(!r.some(function(y){return y.ip==x.gateway}))r.push({ip:x.gateway,dev:x.device})});return r}
+function rtDet(s){var o=["Routing table for VRF=0"],md=Math.min.apply(null,actD(s).map(function(x){return x.distance||10}));
+ Object.keys(s.rs).forEach(function(k){var r=s.rs[k],d=s.ifs[r.device];if(!d||!r.gateway||!inSub(r.gateway,d)||ownIp(s,r.gateway)||down(s,r.device)||((!r.dst||r.dst=="0.0.0.0 0.0.0.0")&&(r.distance||10)>md))return;var ds=(r.dst||"0.0.0.0 0.0.0.0").split(" ");o.push("Routing entry for "+ds[0]+"/"+pre(ds[1]||"255.255.255.255"),'  Known via "static", distance '+(r.distance||10)+', metric 0, best',"  * "+r.gateway+", via "+r.device,"")});
+ Object.keys(s.ifs).forEach(function(k){if(down(s,k))return;var f=s.ifs[k];o.push("Routing entry for "+net(f.ip,f.m)+"/"+f.m,'  Known via "connected", distance 0, metric 0, best',"  * is directly connected, "+k,"")});return o}
+function cand(s,pr){var m=s.mode,c=pr[0];
+ if(m){var one=isOne(m.tb);
+  if(!pr.length)return one?["set","unset","get","show","end","abort"]:m.cur?["set","unset","append","get","show","next","end","abort"]:["edit","delete","purge","rename","clone","get","show","end","abort"].concat(m.tb=="pol"?["move"]:[]);
+  if(c=="edit"||c=="delete")return pr.length==1&&!one?Object.keys(s[m.tb]):[];
+  if(c=="show")return pr.length==1?["full-configuration"]:[];
+  if(c=="move")return pr.length==2?["before","after"]:(pr.length==1||pr.length==3)?s.ord:[];
+  if(c=="rename"||c=="clone")return pr.length==1?Object.keys(s[m.tb]):pr.length==2?["to"]:[];
+  if(c=="set"||c=="unset"||c=="append")return pr.length==1?(KEYS[m.tb]||[]):(c=="unset"?[]:vals(s,m.tb,pr[1]));
+  return []}
+ if(!pr.length)return ["config","get","show","diagnose","execute","pc","srv","net","clear","help"];
+ var T=Object.keys(TB),P1=Object.keys(s.p1),I=Object.keys(s.ifs),L={config:T,show:T.concat(I.map(function(n){return "system interface "+n}),["full-configuration"],T.map(function(n){return "full-configuration "+n})),
+ get:T.concat(["system status","system performance status","system interface physical","system arp","system ha status","router info routing-table all","router info routing-table details","router info routing-table static","router info routing-table connected"]),
+ execute:["ping","ping-options source","ping-options repeat-count","ping-options view-settings","ping-options reset","traceroute","time","date","reboot"],
+ diagnose:["debug enable","debug disable","debug reset","debug flow filter addr","debug flow trace start","sys top","ip arp list"].concat(P1.map(function(n){return "vpn ike gateway list name "+n}),P1.map(function(n){return "vpn tunnel list name "+n})),pc:["curl","loop 8 curl"],srv:["curl"],net:["curl"]};
+ return L[c]?nt(L[c],pr.slice(1)):[]}
+function exp(s,l){var t=tk(l),m=s.mode,out=[];if(!t.length)return l;
+ for(var k=0;k<t.length;k++){if(m&&!(k==0||(k==1&&out[0]=="set")))break;
+  var cs=cand(s,out),w=t[k].toLowerCase(),ex=cs.filter(function(c){return c.toLowerCase()==w});
+  if(ex.length){out.push(ex[0]);continue}
+  var pf=cs.filter(function(c){return c.toLowerCase().indexOf(w)==0});
+  if(pf.length==1)out.push(pf[0]);else break}
+ return out.concat(t.slice(out.length)).join(" ")}
+function run(s,l,i){
+ if(s.ask){var an=s.ask;s.ask=null;return /^y/i.test(l.trim())?an():["Command aborted."]}
+ var tl=l.trim();if(/\?$/.test(tl))return qm(s,tl.slice(0,-1));
+ var parts=tl.split(/\s+\|\s+/),r=run0(s,exp(s,parts[0]),i);
+ for(var k=1;k<parts.length;k++){var g=tk(parts[k]);if(g[0]=="more"||g[0]=="less")continue;
+  if(g[0]!="grep"||g.length<2)return ["command parse error before '"+(g[0]||"|")+"'"];
+  var fl=g.slice(1).filter(function(x){return /^-/.test(x)}),pat=g.slice(1).filter(function(x){return !/^-/.test(x)}).join(" "),ic=fl.some(function(x){return x.indexOf("i")>-1}),inv=fl.some(function(x){return x.indexOf("v")>-1}),cn=fl.some(function(x){return x.indexOf("c")>-1}),rx;
+  try{rx=new RegExp(pat,ic?"i":"")}catch(e){rx=new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),ic?"i":"")}
+  r=r.filter(function(x){return rx.test(x)!=inv});if(cn)r=[String(r.length)]}
+ return r}
+function run0(s,l,i){
+ var o=[],a=l.match(/"[^"]*"|\S+/g);if(!a)return o;
+ a=a.map(function(x){return x.replace(/"/g,"")});var c=a[0],m=s.mode,bad=["command parse error before '"+c+"'"];
+ if(m){
+  var one=isOne(m.tb);
+  var pth0=Object.keys(TB).filter(function(k){return TB[k]==m.tb})[0],nf=["entry not found in datasource","Command fail. Return code -3"];
+  if(c=="help"||c=="?")return hlp(s,[]);
+  if(c=="get")return m.cur?kv(m.tb,m.cur.o):getCfg(s,pth0);
+  if(c=="unset"&&m.cur&&a[1]){delete m.cur.o[a[1]];return o}
+  if(c=="abort"){s.mode=null;return o}
+  if(c=="append"&&m.cur&&a.length>2){var ex0=m.cur.o[a[1]]||"";m.cur.o[a[1]]=(ex0?ex0+" ":"")+a.slice(2).join(" ");return o}
+  if(c=="delete"&&a[1]&&!one&&m.tb!="ifc"){var t0=s[m.tb];if(!t0[a[1]])return nf;delete t0[a[1]];if(m.tb=="pol")s.ord=s.ord.filter(function(x){return x!=a[1]});return o}
+  if(c=="purge"&&!one&&m.tb!="ifc"){var tb0=m.tb;s.ask=function(){s[tb0]={};if(tb0=="pol")s.ord=[];return o};return ["The entire table will be purged.","Do you want to continue? (y/n)"]}
+  if(c=="rename"&&a[2]=="to"&&a[3]&&!one&&m.tb!="ifc"){var t1=s[m.tb];if(!t1[a[1]])return nf;t1[a[3]]=t1[a[1]];delete t1[a[1]];if(m.tb=="pol")s.ord=s.ord.map(function(x){return x==a[1]?a[3]:x});return o}
+  if(c=="clone"&&a[2]=="to"&&a[3]&&!one&&m.tb!="ifc"){var t2=s[m.tb];if(!t2[a[1]])return nf;t2[a[3]]=Object.assign({},t2[a[1]]);if(t2[a[3]].uuid)t2[a[3]].uuid=uid();if(m.tb=="pol")s.ord.push(a[3]);return o}
+  if(c=="edit"&&m.cur)return bad;
+  if(c=="help"||c=="?")return one?["set <parâmetro> <valor>","end  sai e salva","TAB completa · ? lista as opções"]:["edit <id|nome>  cria ou edita uma entrada (nas rotas e políticas, edit 0 usa o próximo ID livre)","set <parâmetro> <valor>","next  fecha a entrada","end  sai e salva"].concat(m.tb=="pol"?["move <id> before|after <id>"]:[],"TAB completa · ? lista as opções");
+  if(c=="show"){var pth=Object.keys(TB).filter(function(k){return TB[k]==m.tb})[0];
+   if(a[1]=="full-configuration")return fullCfg(s,pth);
+   if(one)return ["config "+pth].concat(fSets(m.tb,m.cur.o,"    ",false),"end");
+   if(m.cur)return ["config "+pth,"    edit "+(m.tb=="rs"||m.tb=="pol"?m.cur.id:'"'+m.cur.id+'"')].concat(fSets(m.tb,m.cur.o,"        ",false),["    next","end"]);
+   return showCfg(s,pth)}
+  if(c=="edit"&&one)return bad;
+  if(c=="edit"&&a[1]){var id=a[1];
+   if(m.tb=="ifc"&&!s.ifs[id])return ["entry not found in datasource","Command fail. Return code 1"];
+   if((m.tb=="rs"||m.tb=="pol")&&!/^\d+$/.test(id))return ["value parse error before '"+id+"'","Command fail. Return code -651"];
+   if(id=="0"&&(m.tb=="rs"||m.tb=="pol")){var mx=0;Object.keys(s[m.tb]).forEach(function(k){if(+k>mx)mx=+k});id=String(mx+1)}
+   m.cur={id:id,o:Object.assign({},s[m.tb][id]||{})};return o}
+  if(c=="set"&&m.cur&&a.length>2){var k=a[1],v=a.slice(2).join(" "),E=["value parse error before '"+v+"'","Command fail. Return code -651"];
+   if(KEYS[m.tb]&&KEYS[m.tb].indexOf(k)<0)return ["command parse error before '"+k+"'"];
+   if(["dst","subnet","src-subnet","dst-subnet","ip"].indexOf(k)>-1&&/^(\d+\.){3}\d+\/\d+$/.test(v)){var z=v.split("/");if(+z[1]>32)return E;v=z[0]+" "+dot(+z[1])}
+   if(["device","srcintf","dstintf","extintf","interface"].indexOf(k)>-1&&!s.ifs[v]&&!s.p1[v])return ["entry not found in datasource","value parse error before '"+v+"'","Command fail. Return code -3"];
+   if(["gateway","extip","mappedip","remote-gw"].indexOf(k)>-1&&!/^(\d{1,3}\.){3}\d{1,3}$/.test(v))return E;
+   var en=ENUM[k];if(k=="status")en=m.tb=="ifc"?["up","down"]:["enable","disable"];if(en&&en.indexOf(v)<0)return E;
+   m.cur.o[k]=v;return o}
+  if(c=="next"&&m.cur){cm(s,m);m.cur=null;return o}
+  if(c=="move"&&m.tb=="pol"&&a[3]&&(a[2]=="before"||a[2]=="after")){var x=s.ord.indexOf(a[1]);if(x<0||s.ord.indexOf(a[3])<0)return ["entry not found"];s.ord.splice(x,1);var y=s.ord.indexOf(a[3]);s.ord.splice(a[2]=="before"?y:y+1,0,a[1]);return o}
+  if(c=="end"){if(m.cur)cm(s,m);s.mode=null;return o}
+  return bad}
+ var p=a.slice(1).join(" ");
+ if(c=="config"&&TB[p]){s.mode=SG[p]?{tb:SG[p],cur:{id:SG[p],o:Object.assign({},s[SG[p]][SG[p]]||{})},short:SG[p]}:{tb:TB[p],cur:null,short:SH[p]};return o}
+ if(c=="show"&&a[1]=="full-configuration"){var pp=a.slice(2).join(" ");
+  if(pp)return (pp=="system interface"||TB[pp])?fullCfg(s,pp):["command parse error before '"+pp+"'"];
+  var all=["#config-version=FGVM64-7.6.x-FW-buildLAB:opmode=0:vdom=0:user=admin","#conf_file_ver=0000000000000000","#buildno=LAB","#global_vdom=1:vd_name=root"];["system global","system interface","system zone","system admin","system dns","system ntp","system dhcp server","system snmp sysinfo","system snmp community","system settings","system ha","system fortiguard","system session-helper","router static","firewall address","firewall addrgrp","firewall service custom","firewall service group","firewall schedule recurring","firewall ippool","firewall vip","firewall policy","user local","user group","vpn ipsec phase1-interface","vpn ipsec phase2-interface","log setting"].forEach(function(q){all=all.concat(fullCfg(s,q))});return all}
+ if(c=="show"&&SG[p])return showCfg(s,p);
+ if(c=="show"&&a[1]=="system"&&a[2]=="interface"&&(a.length==3||s.ifs[a[3]]))return ifShow(s,a[3]?[a[3]]:Object.keys(s.ifs));
+ if(c=="show"&&TB[p])return showCfg(s,p);
+ if(c=="show"&&a[1]=="system"&&a[2]=="interface"&&s.ifs[a[3]]){var f=s.ifs[a[3]];return ["config system interface","    edit \""+a[3]+"\"","        set ip "+f.ip+" "+dot(f.m),"        set allowaccess ping https ssh","    next","end"]}
+ if(l=="get router info routing-table all"){
+  o=["Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP","","Routing table for VRF=0"];
+  var md=Math.min.apply(null,actD(s).map(function(x){return x.distance||10}));Object.keys(s.rs).forEach(function(k){var r=s.rs[k],d=s.ifs[r.device];if(!d||!r.gateway||!inSub(r.gateway,d)||ownIp(s,r.gateway)||down(s,r.device)||((!r.dst||r.dst=="0.0.0.0 0.0.0.0")&&(r.distance||10)>md))return;
+   var dd=(r.dst||"0.0.0.0 0.0.0.0")=="0.0.0.0 0.0.0.0";o.push((dd?"S*      0.0.0.0/0":"S       "+r.dst.split(" ")[0]+"/"+pre(r.dst.split(" ")[1]||"255.255.255.255"))+" ["+(r.distance||10)+"/0] via "+r.gateway+", "+r.device+", ["+(r.priority||1)+"/0]")});
+  Object.keys(s.ifs).forEach(function(k){var f=s.ifs[k];if(down(s,k))return;o.push("C       "+net(f.ip,f.m)+"/"+f.m+" is directly connected, "+k)});return o}
+ if(c=="execute"&&a[1]=="ping"&&a[2]){
+  var own=Object.keys(s.ifs).some(function(k){return s.ifs[k].ip==a[2]}),ok=Object.keys(s.ifs).some(function(k){return inSub(a[2],s.ifs[k])})||defRoute(s);
+  return ok?["PING "+a[2]+" ("+a[2]+"): 56 data bytes","64 bytes from "+a[2]+": icmp_seq=0 ttl="+(own?255:117)+" time="+(own?"0.0":"12.4")+" ms","64 bytes from "+a[2]+": icmp_seq=1 ttl="+(own?255:117)+" time="+(own?"0.0":"11.9")+" ms","","--- "+a[2]+" ping statistics ---","5 packets transmitted, 5 packets received, 0% packet loss"]:["PING "+a[2]+" ("+a[2]+"): 56 data bytes","","--- "+a[2]+" ping statistics ---","5 packets transmitted, 0 packets received, 100% packet loss"]}
+ if(c=="diagnose"&&a[1]=="vpn"&&a[a.length-2]=="name"){var n=a[a.length-1],x=ipsec(s);if(!s.p1[n])return ["no matching tunnel"];
+  if(a[2]=="ike")return ["vd: root/0","name: "+n,"version: 2","interface: port1 3","status: "+(x.n==n&&x.p1?"established":"connecting")];
+  return x.n==n&&x.p1&&x.p2?["name="+n+" ver=2 serial=1 10.10.10.10:0->198.51.100.2:0","proxyid="+n+" proto=0 sa=1 ref=2","  src: 0:10.10.20.16-10.10.20.23:0","  dst: 0:192.168.50.0-192.168.50.7:0"]:["name="+n+" (sem SAs ativas)"]}
+ if(c=="diagnose"&&a[1]=="debug"){if(a[2]=="enable")s.dbg=true;if(a[2]=="disable")s.dbg=false;return o}
+ if(c=="help"||c=="?")return hlp(s,[]).concat(LABHELP);
+
+ if(c=="get"&&a[1]=="system"&&a[2]=="status"){var nd=nowD();return ["Version: FortiGate-VM64 v7.6.x,build LAB (GA)","Serial-Number: FGVMLAB000000000","BIOS version: 04000002","Hostname: "+((s.gl.gl||{}).hostname||"FGT-FILIAL"),"Operation Mode: NAT","Current virtual domain: root","Max number of virtual domains: 10","Virtual domains status: 1 in NAT mode, 0 in TP mode","Virtual domain configuration: disable","FIPS-CC mode: disable","Current HA mode: "+(((s.ha.ha||{}).mode)||"standalone"),"System time: "+nd.w]}
+ if(l=="get system performance status")return ["CPU states: 0% user 1% system 0% nice 99% idle 0% iowait 0% irq 0% softirq","Memory: 2051432k total, 1022120k used (49.8%), 802140k free (39.1%), 227172k freeable (11.1%)","Average network usage: 0 / 0 kbps in 1 minute, 0 / 0 kbps in 10 minutes, 0 / 0 kbps in 30 minutes","Average sessions: 4 sessions in 1 minute, 3 sessions in 10 minutes, 2 sessions in 30 minutes","Virus caught: 0 total in 1 minute","IPS attacks blocked: 0 total in 1 minute","Uptime: 0 days,  0 hours,  14 minutes"];
+ if(l=="get system interface physical"){o=[];Object.keys(s.ifs).forEach(function(n){var f=s.ifs[n];o.push("== [onboard]","        ==["+n+"]","                mode: static","                ip: "+f.ip+" "+dot(f.m),"                ipv6: ::/0","                status: "+(down(s,n)?"down":"up"),"                speed: 1000Mbps (Duplex: full)")});return o}
+ if(c=="get"&&a[1]=="router"&&a[2]=="info"&&a[3]=="routing-table"&&a[4]){if(a[4]=="details")return rtDet(s);
+  if(a[4]=="static"||a[4]=="connected"){var ch=a[4]=="static"?"S":"C";return run0(s,"get router info routing-table all",i).filter(function(x,k){return k<3||x.charAt(0)==ch})}}
+ if(l=="get system arp")return ["Address           Age(min)   Hardware Addr      Interface"].concat(arpRows(s).map(function(r){return pd(r.ip).slice(0,1)&&(r.ip+" ".repeat(Math.max(2,18-r.ip.length)))+"0          "+macOf(r.ip)+"  "+r.dev}));
+ if(l=="diagnose ip arp list")return arpRows(s).map(function(r,k){return "index="+(k+2)+" ifname="+r.dev+" "+r.ip+" "+macOf(r.ip)+" state=00000004 use=3 confirm=3 update=3 ref=1"});
+ if(l=="diagnose sys top")return ["Run Time:  0 days, 0 hours and 14 minutes","0U, 1S, 99I; 1960T, 880F, 141KF","        newcli      143      R       0.9     0.4","        node        163      S       0.0     2.6","        ipsengine   178      S <     0.0     3.1","        miglogd     160      S       0.0     1.8","        forticron   151      S       0.0     1.2","        fgfmd       141      S       0.0     1.3"];
+ if(l=="diagnose debug reset"){s.dbg=false;return o}
+ if(c=="execute"&&a[1]=="date")return ["current date is: "+nowD().d];
+ if(c=="execute"&&a[1]=="time"&&!a[2])return ["current time is: "+nowD().t,"last ntp sync:Thu Jan  1 00:00:00 1970"];
+ if(c=="execute"&&a[1]=="reboot"){s.ask=function(){return ["System is rebooting..."]};return ["This operation will reboot the system !","Do you want to continue? (y/n)"]}
+ if(c=="execute"&&a[1]=="ping-options"){s.po=s.po||{};if(a[2]=="view-settings")return ["Ping Options:","        Repeat Count: "+(s.po["repeat-count"]||5),"        Data Size: 56","        Timeout: 2","        TOS: 0","        DF bit: unset","        Source Address: "+(s.po.source||"auto")];if(a[2]=="reset"){s.po={};return o}if(a[2]&&a[3]){s.po[a[2]]=a[3];return o}return bad}
+ if(c=="execute"&&a[1]=="traceroute"&&a[2]){var rr=defRoute(s),hd="traceroute to "+a[2]+" ("+a[2]+"), 32 hops max, 3 probe packets per hop, 84 byte packets";
+  if(Object.keys(s.ifs).some(function(k){return inSub(a[2],s.ifs[k])})||!rr)return [hd," 1  "+(rr&&!Object.keys(s.ifs).some(function(k){return inSub(a[2],s.ifs[k])})?"":a[2])+"  0.4 ms  0.3 ms  0.3 ms"].slice(0,rr||Object.keys(s.ifs).some(function(k){return inSub(a[2],s.ifs[k])})?2:1).concat(rr?[]:[" 1  *  *  *"," 2  *  *  *"," 3  *  *  *"]);
+  return [hd," 1  "+rr.gateway+"  0.6 ms  0.5 ms  0.4 ms"," 2  "+a[2]+"  1.2 ms  1.1 ms  1.0 ms"]}
+ if(c=="get"&&TB[a.slice(1).join(" ")])return getCfg(s,a.slice(1).join(" "));
+ var t=STG[i].test(s,l);return t||bad}
+
+function mk(i){
+ var d=STG[i],s=newS(i),sec=document.createElement("section");sec.id="s"+i;if(i)sec.className="hide";
+ var cp=d.cps.map(function(q,k){return "<div class='card'><div>"+q.q+"</div><div class='cp'><input id='in"+i+k+"' placeholder='Resposta'><button onclick='chk("+i+","+k+")'>Validar</button></div><div class='msg' id='ms"+i+k+"'></div></div>"}).join("");
+ sec.innerHTML=(i&&!d.free?"<div class='lock' id='lk"+i+"'><p style='margin-top:0'>🔒 Cole a flag da etapa anterior para liberar:</p><div class='cp'><input id='lki"+i+"' placeholder='FGT{...}'><button onclick='unlock("+i+")'>Liberar</button></div><div class='msg bad' id='lkm"+i+"'></div></div>":"")+
+ "<div id='bd"+i+"'"+(i&&!d.free?" class='hide'":"")+"><h2>"+d.t+"</h2><div class='cols'><div class='L'>"+d.scn+"<div class='g'>"+d.g+"</div><div class='u'>"+d.u+"</div>"+
+ cp+"<div class='flag' id='fl"+i+"'><div style='font-size:1.3rem'>🏁</div><p style='margin:.2em 0'>Etapa concluída! Flag para a próxima etapa:</p><code>"+d.flag+"</code></div></div>"+
+ "<div class='R'>"+"<div class='term' id='tm"+i+"'><div class='tb'><i>●</i> <b>●</b> <u>●</u> &nbsp;FortiGate CLI · FGT-FILIAL</div><div class='out' id='o"+i+"'>FortiGate-VM64 v7.6 · help lista os comandos · TAB completa · ? mostra as opções\n</div><div class='ln'><span class='pr' id='p"+i+"'>FGT-FILIAL # </span><input id='i"+i+"' autocomplete='off' autocapitalize='off' spellcheck='false'></div></div>"+"</div></div></div>";
+ $("stages").appendChild(sec);
+ var inp=$("i"+i),hist=[],h=0;
+ $("tm"+i).onclick=function(){inp.focus()};
+ inp.onkeydown=function(e){
+  if(e.key=="ArrowUp"&&h>0){h--;inp.value=hist[h];e.preventDefault();return}
+  if(e.key=="Tab"||e.key=="?"){e.preventDefault();var oo=$("o"+i),pp=$("p"+i).textContent;
+   if(e.key=="?"){var q=qm(s,inp.value);oo.textContent+=pp+inp.value+"?\n"+q.join("\n")+"\n";oo.scrollTop=oo.scrollHeight;return}
+   var tb=tab(s,inp.value);inp.value=tb.v;if(tb.list){oo.textContent+=pp+inp.value+"\n"+tb.list.join("  ")+"\n";oo.scrollTop=oo.scrollHeight}return}
+  if(e.key!="Enter")return;
+  var l=inp.value.trim(),pr=$("p"+i).textContent,out=$("o"+i);inp.value="";if(l){hist.push(l);h=hist.length}
+  if(l=="clear"){out.textContent=""}else{out.textContent+=pr+l+"\n";var r=run(s,l,i);if(r.length)out.textContent+=r.join("\n")+"\n"}
+  $("p"+i).textContent=((s.gl.gl||{}).hostname||"FGT-FILIAL")+" "+(s.mode?"("+(s.mode.cur?s.mode.cur.id:s.mode.short)+") ":"")+"# ";out.scrollTop=out.scrollHeight};
+ sec.s=s;
+ var b=document.createElement("button");b.id="tb"+i;b.textContent=(i&&!d.free?"🔒 ":"")+(d.tab||"Etapa "+(i+1));b.onclick=function(){go(i)};$("tabs").appendChild(b)}
+
+function go(n){STG.forEach(function(_,i){$("s"+i).className=i==n?"":"hide";$("tb"+i).className=i==n?"on":""})}
+function unlock(i){
+ if($("lki"+i).value.trim()==STG[i-1].flag){$("lk"+i).className="hide";$("bd"+i).className="";$("tb"+i).textContent=(STG[i].tab||"Etapa "+(i+1))}
+ else{$("lkm"+i).textContent="✘ Flag inválida."}}
+function chk(i,k){
+ var s=$("s"+i).s,v=$("in"+i+k).value.trim().toLowerCase().replace(/\s+/g," "),m=$("ms"+i+k);
+ if(STG[i].cps[k].ok.indexOf(v)>-1){m.className="msg ok";m.textContent="✔ Correto";m.d=1}else{m.className="msg bad";m.textContent="✘ Não confere. Reveja as saídas do terminal.";m.d=0}
+ var all=STG[i].cps.every(function(_,q){return $("ms"+i+q).d});
+ if(all&&s.solved)$("fl"+i).style.display="block";
+ else if(all)$("ms"+i+k).textContent="✔ Correto, mas o teste final ainda não passou no terminal."}
+STG.forEach(function(_,i){mk(i)});go(0);
+</script>
+</body>
+</html>

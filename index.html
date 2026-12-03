@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTF FortiGate 7.6 — Simulador de CLI</title>
+<style>
+:root{--bg:#fff;--fg:#1c1f23;--mut:#5d6670;--card:#f3f5f7;--bd:#d6dbe0;--ac:#c8102e}
+@media (prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e6e9ec;--mut:#9aa4ae;--card:#1d2226;--bd:#333b42}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
+main{max-width:820px;width:100%}
+h1{font-size:1.75rem;margin:0 0 .3em}
+.mut{color:var(--mut);margin-bottom:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;transition:border-color .2s}
+.card:hover{border-color:var(--ac)}
+.tag{display:inline-block;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);margin-bottom:8px}
+h2{font-size:1.25rem;margin:0 0 10px}
+p{margin:0 0 18px;font-size:.95rem;color:var(--mut)}
+a.btn{display:block;text-align:center;padding:11px 16px;background:var(--ac);color:#fff;text-decoration:none;border-radius:8px;font-weight:600}
+a.btn.sec{background:transparent;color:var(--fg);border:1px solid var(--bd)}
+a.btn.sec:hover{border-color:var(--ac);color:var(--ac)}
+footer{margin-top:28px;font-size:.85rem;color:var(--mut);text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <h1>🔥 CTF FortiGate — Simulador Interativo de CLI</h1>
+  <p class="mut">Laboratório prático de redes, segurança e troubleshooting baseado no <b>FortiGate 7.6 Administrator Study Guide</b>. Sem necessidade de VMs — rode direto no navegador.</p>
+
+  <div class="grid">
+    <div class="card">
+      <div>
+        <span class="tag">Iniciante · Passo a Passo</span>
+        <h2>Modo Guiado</h2>
+        <p>Ideal para quem está começando no FortiOS. Acompanha explicações teóricas, ordem lógica de configuração e os comandos exatos para cada etapa e desafio bônus.</p>
+      </div>
+      <a href="guiado.html" class="btn sec">Iniciar Modo Guiado →</a>
+    </div>
+
+    <div class="card">
+      <div>
+        <span class="tag">Intermediário · Troubleshooting</span>
+        <h2>Desafio Livre (CTF)</h2>
+        <p>Para quem já possui noção de FortiGate e redes. Receba apenas o cenário, a topologia e o sintoma — diagnostique usando <code>debug flow</code>, <code>get</code> e <code>show</code> por conta própria.</p>
+      </div>
+      <a href="desafio.html" class="btn">Iniciar Desafio CTF →</a>
+    </div>
+  </div>
+
+  <footer>
+    5 Etapas Principais (Roteamento, VIP/DNAT, Failover, IPsec VPN, Cluster HA) + 3 Desafios Bônus (Políticas, ECMP, Objetos)
+  </footer>
+</main>
+</body>
+</html>
