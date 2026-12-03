@@ -2,8 +2,6 @@
 
 Simulador web interativo de linha de comando (CLI) do **FortiOS 7.6**, desenvolvido no formato Capture The Flag (CTF) para prática de redes, firewall e troubleshooting sem depender de máquinas virtuais (EVE-NG/GNS3).
 
-🔗 **Acesse o laboratório online:** `https://SEU-USUARIO.github.io/ctf-fortigate-cli/`
-
 ---
 
 ## 🎯 Trilhas Disponíveis
